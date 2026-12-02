@@ -24,3 +24,7 @@
 | TRAP-26 | 两个调用方不能用同一旧版本各自推进发布。 | `src/cratefit/desk.py` | `tests/test_release_lifecycle.py::TestReleaseLifecycle::test_stale_revision_does_not_publish` |
 | TRAP-14 | 同一批内重复业务键被一并隔离。 | `src/cratefit/packing_dictionary/service.py` | `tests/test_packing_dictionary.py::TestBusinessRules::test_reject_duplicate_references` |
 | TRAP-20 | 存在环时只保留已经确定的最短合法路径。 | `src/cratefit/depot_routes/transitions.py` | `tests/test_depot_routes.py::TestBusinessRules::test_transfer_cycle` |
+| TRAP-61 | 批量召回保留部分现货箱型，按可覆盖比例计分。 | `src/cratefit/crate_stock/retrieval.py` | `tests/test_crate_stock.py::TestBusinessRules::test_partial_stock_stays_recalled_for_mixed_plan` |
+| TRAP-62 | 混装方案按租金加换工装成本与单款直供比较。 | `src/cratefit/crate_quote/publication.py` | `tests/test_crate_quote.py::TestBatchAllocation::test_changeover_fee_prefers_single_type` |
+| TRAP-63 | 整单租金以分精确核算，超预算一分钱也拒签。 | `src/cratefit/crate_quote/publication.py` | `tests/test_crate_quote.py::TestBatchAllocation::test_over_budget_refuses_issuance_exact_to_cent` |
+| TRAP-64 | 合格库存不足整批停签，回执留空并报缺几件。 | `src/cratefit/crate_quote/publication.py` | `tests/test_crate_quote.py::TestBatchAllocation::test_shortage_stops_issuance_and_reports_gap` |

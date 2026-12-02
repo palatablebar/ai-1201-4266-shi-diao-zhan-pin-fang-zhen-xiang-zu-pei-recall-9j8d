@@ -19,7 +19,11 @@
 | `cavity_fit` | 比较内腔安全余量并限制可翻转货物 | `padding`, `rotates`, `minimum` |
 | `handling_flags` | 需要吊架或防倾标识时检验物料版本 | `offers`, `requires`, `unknown` |
 | `crate_hold` | 待复检的防震箱禁止租配 | `target`, `mode`, `why` |
-| `crate_quote` | 按交付门槛生成业务动作，附参考数据和诊断。 | `group_cap`, `min_score` |
+| `crate_quote` | 按交付门槛生成业务动作，附参考数据和诊断。 | `group_cap`, `min_score`, `changeover_fee` |
+
+## 批量租配签发
+
+请求事实带 `required_crates` 时，召回阶段保留现货不足整批的箱型并按可覆盖比例计分，签发阶段在推荐单上核算整批方案：候选按单件租金升序贪心混装，单款用量不超过其 `available_crates`；每追加一款按 `changeover_fee` 计一次换工装成本，与单款直供比较总账后取更低方案。整单租金以分为单位精确累计，超过 `rental_ceiling` 一分钱也拒绝签发；推荐单上可定价且有现货的合格库存凑不齐整批时停签，回执留空并在 `context.batch_plan` 报缺几件；配齐时推荐单每条记录写清 `take` 件数。
 
 ## 异常与恢复
 

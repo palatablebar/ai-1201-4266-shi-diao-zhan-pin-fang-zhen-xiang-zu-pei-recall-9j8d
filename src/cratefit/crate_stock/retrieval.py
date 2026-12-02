@@ -93,16 +93,17 @@ def augment(frame, visible):
 
 
 def check_available_crates(record, minimum):
+    # 批量租配允许两款箱混装：现货不足整批的箱型仍留在召回里，按可覆盖比例计分。
     measured = record.packing_details.get('available_crates')
     if measured is None:
         return None
     minimum = number(minimum, 'required_crates', 0, 1_000_000)
 
-    if measured < minimum:
+    if measured < 1:
         return None
-    clearance = measured - minimum
-    ratio = clearance / (3.0 + clearance)
-    return 0.31 * ratio, {'units': '件', 'observed': measured,
+    needed = max(minimum, 1.0)
+    coverage = min(measured, needed) / needed
+    return 0.31 * coverage, {'units': '件', 'observed': measured,
                                'request': minimum, 'constraint': 'min'}
 
 

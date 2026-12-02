@@ -68,3 +68,17 @@ class TestBusinessRules(TestCase):
         pairs = list(service.index_rows(ROWS))
         self.assertEqual(len(set(pairs)), len(pairs))
         self.assertGreater(len(pairs), len(ROWS))
+
+    def test_partial_stock_stays_recalled_for_mixed_plan(self):
+        # 混装召回：现货不足整批的箱型留在候选里按可覆盖比例计分，无现货才淘汰。
+        frame = incoming(required_crates=5.0)
+        frame.rentable_bins['bulk'] = PackingOption('bulk', '现货三件', 'north', {'available_crates': 3.0})
+        frame.rentable_bins['empty'] = PackingOption('empty', '无现货', 'north', {'available_crates': 0.0})
+        engine.operational_constraints(frame)
+        self.assertNotIn('empty', frame.rentable_bins)
+        self.assertEqual(frame.load_rejections['available_crates_constraint'], 1)
+        kept = frame.rentable_bins['bulk']
+        self.assertAlmostEqual(dict(kept.votes)['crate_stock_measurements'], 0.31 * 3 / 5)
+        criteria = kept.packing_details['criteria']['required_crates']
+        self.assertEqual(criteria['observed'], 3.0)
+        self.assertEqual(criteria['request'], 5.0)

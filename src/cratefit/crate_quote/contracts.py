@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..schema import ContractError, active, integer, key, number, temporal
+from ..schema import ContractError, active, amount, integer, key, number, temporal
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +33,8 @@ def outlet(frame, rows):
 
 
 OPTIONS = {'minimum_choices': lambda value, name: integer(value, name, 0, 20),
-           'mandatory_group': key}
+           'mandatory_group': key,
+           'changeover_fee': lambda value, name: amount(value, name, 0, 1_000_000, 2)}
 
 
 def verify(row, existing):

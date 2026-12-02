@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from decimal import Decimal
 from heapq import heappop, heappush
 from .contracts import outlet
 
@@ -6,6 +7,7 @@ def select_representatives(frame, versions):
     proof = outlet(frame, versions)
     cap = Counter()
     results = []
+    chosen = []
     ready = sorted(frame.rentable_bins.values(),key=lambda row: operational_priority(row,frame))
     preferred = proof.fields.get('mandatory_group')
     if preferred:
@@ -24,9 +26,76 @@ def select_representatives(frame, versions):
                 continue
             cap[candidate.group] += 1
             results.append(proposal)
+            chosen.append(candidate)
     if len(results)<proof.fields.get('minimum_choices',0) or (preferred and not cap[preferred]):
         frame.load_rejections['coverage_below_publication_minimum'] += 1
+    results = allocate_batch(frame, proof, results, chosen)
     return finalize(frame, proof, results)
+
+
+def cents(value):
+    # 租金以分为单位精确核算，避免浮点舍入放过多出的一分钱。
+    return int(Decimal(str(value)).quantize(Decimal('0.01')) * 100)
+
+
+def cheapest_plan(pool, needed, changeover):
+    # 候选方案：按单件租金升序贪心混装，或单款直供；总账 = 租金 + 换工装成本 × 追加款数。
+    ordered = sorted(pool, key=lambda entry: (entry['fee'], entry['ref']))
+    fees = {entry['ref']: entry['fee'] for entry in ordered}
+    plans = []
+    greedy = {}
+    remaining = needed
+    for entry in ordered:
+        if remaining < 1:
+            break
+        qty = min(entry['stock'], remaining)
+        greedy[entry['ref']] = qty
+        remaining -= qty
+    plans.append(greedy)
+    for entry in ordered:
+        if entry['stock'] >= needed:
+            plans.append({entry['ref']: needed})
+    def rent(plan):
+        return sum(qty * fees[ref] for ref, qty in plan.items())
+    best = min(plans, key=lambda plan: (rent(plan) + changeover * (len(plan) - 1), len(plan), rent(plan), sorted(plan)))
+    return best, rent(best)
+
+
+def allocate_batch(frame, proof, results, chosen):
+    # 整批租配：合格库存凑不齐就停签报缺，租金超预算拒绝签发，配齐时在推荐单上写清各款件数。
+    required = frame.demand.packing_details.get('required_crates')
+    if required is None:
+        return results
+    needed = int(required)
+    if needed < 1:
+        return results
+    pool = []
+    for record, option in zip(results, chosen):
+        fee = option.packing_details.get('depot_fee')
+        stock = option.packing_details.get('available_crates')
+        if fee is None or stock is None or int(stock) < 1:
+            continue
+        pool.append({'ref': option.ref, 'fee': cents(fee), 'stock': int(stock)})
+    qualified = sum(entry['stock'] for entry in pool)
+    if qualified < needed:
+        frame.load_rejections['crate_supply_shortage'] += 1
+        frame.loading_trace['batch_plan'] = {'status': 'shortage', 'required': needed,
+                                             'qualified_stock': qualified, 'shortage': needed - qualified}
+        return []
+    changeover = cents(proof.fields.get('changeover_fee', 0.0))
+    plan, rent = cheapest_plan(pool, needed, changeover)
+    ceiling = frame.demand.packing_details.get('rental_ceiling')
+    if ceiling is not None and rent > cents(ceiling):
+        frame.load_rejections['rental_budget_exceeded'] += 1
+        frame.loading_trace['batch_plan'] = {'status': 'over_budget', 'required': needed,
+                                             'rent': rent / 100, 'rental_ceiling': cents(ceiling) / 100}
+        return []
+    for record in results:
+        record['take'] = plan.get(record['ref'], 0)
+    frame.loading_trace['batch_plan'] = {'status': 'ready', 'required': needed, 'rent': rent / 100,
+                                         'changeover': changeover * (len(plan) - 1) / 100,
+                                         'types': len(plan), 'take': dict(sorted(plan.items()))}
+    return results
 
 
 def operational_priority(option, frame):
